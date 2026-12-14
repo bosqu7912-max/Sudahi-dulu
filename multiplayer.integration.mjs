@@ -145,11 +145,20 @@ try {
 
   let receiveMessage
   const messageReceived = new Promise(resolve => { receiveMessage = resolve })
+  let unfilteredReceived = false
   const channel = players[0].channel(`integration-messages:${created.room_id}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'multiplayer_room_messages', filter: `room_id=eq.${created.room_id}` }, payload => receiveMessage(payload.new))
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'multiplayer_room_messages', filter: `room_id=eq.${created.room_id}` }, payload => {
+      console.log('Room-filtered Realtime message delivered.')
+      receiveMessage(payload.new)
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'multiplayer_room_messages' }, payload => {
+      console.log('Unfiltered Realtime message delivered.')
+      unfilteredReceived = true
+    })
   activeChannel = channel
   const channelReady = new Promise((resolve, reject) => {
     channel.subscribe(status => {
+      console.log(`Realtime subscription status: ${status}`)
       if (status === 'SUBSCRIBED') resolve()
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Realtime subscription ${status}`))
     })
@@ -160,7 +169,9 @@ try {
   let realtimeTimer
   const realtimeMessage = await Promise.race([
     messageReceived,
-    new Promise((_, reject) => { realtimeTimer = setTimeout(() => reject(new Error('Realtime message was not delivered within 8 seconds')), 8_000) }),
+    new Promise((_, reject) => { realtimeTimer = setTimeout(() => reject(new Error(
+      `Room-filtered Realtime message was not delivered within 8 seconds (unfiltered received: ${unfilteredReceived})`,
+    )), 8_000) }),
   ])
   clearTimeout(realtimeTimer)
   assert.equal(realtimeMessage.message_key, 'good_game')
