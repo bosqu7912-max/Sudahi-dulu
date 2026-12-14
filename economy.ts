@@ -30,6 +30,10 @@ export const RIVAL_SKU_PRICES: Record<SkuId, { wholesale: number; retail: number
 export const DISTRICT_RENT: Record<DistrictId, number> = { 'neon-core': 40, 'data-docks': 28, 'chrome-heights': 85, 'undercity': 20, 'tech-bazaar': 50 }
 export const RIVAL_PC_CLASSES = { standard: { cost: 220, income: 1, power: 1 }, gaming: { cost: 500, income: 1.75, power: 1.6 }, premium: { cost: 1000, income: 2.8, power: 2.4 } } as const
 export const RIVAL_RACK_COST = 120, RIVAL_RACK_CAPACITY = 12
+let multiplayerRivals: RivalStore[] | null = null
+export function setMultiplayerEconomyRivals(rivals: RivalStore[] | null): void {
+  multiplayerRivals = rivals?.map(rival => ({ ...rival })) ?? null
+}
 // Defensive serialization ceiling only; this is not a gameplay/expansion cap. Rival growth is affordability-driven.
 const RIVAL_SERIALIZATION_LIMIT = 9999
 
@@ -335,27 +339,28 @@ export function simulateEconomyDay(e: EconomyState, ops: Pick<OperationsState, '
   if (!Number.isFinite(day) || day <= e.lastDay) return []
   const steps = Math.min(5, day - e.lastDay)
   const reports: RivalDayReport[] = []
-  ensureRivalBooks(e, ops.rivals, day)
+  const competitors = multiplayerRivals?.map(rival => ({ ...rival })) ?? ops.rivals
+  ensureRivalBooks(e, competitors, day)
   for (let i = 0; i < steps; i++) {
     const d = day - steps + 1 + i, rnd = seededRandom(`econ:${d}`)
     stepDistricts(e, rnd); stepEvents(e, rnd)
-    for (const rival of ops.rivals) {
+    for (const rival of competitors) {
       const book = e.books[rival.id]; if (!book || book.closed) continue
       reports.push(simulateRivalDay(e, rival, book, d, playerMarkup))
     }
     // a new entrant replaces a rival that closed at least 8 days ago, keeping the market alive
-    const dead = ops.rivals.findIndex(r => r.closed && e.books[r.id]?.closed && d - e.books[r.id].closedDay >= 8)
+    const dead = multiplayerRivals ? -1 : competitors.findIndex(r => r.closed && e.books[r.id]?.closed && d - e.books[r.id].closedDay >= 8)
     if (dead >= 0) {
-      const old = ops.rivals[dead]; e.entrantSerial++
+      const old = competitors[dead]; e.entrantSerial++
       const name = ENTRANT_NAMES[(e.entrantSerial - 1) % ENTRANT_NAMES.length]
       const nr: RivalStore = { id: `rival-n${e.entrantSerial}`, name, priceMarkup: 100, reputation: 40, promotionSeconds: 0, promotionDiscount: 0, marketShare: 10, lastMove: `Pendatang baru menggantikan ${old.name}` }
       delete e.books[old.id]
-      ops.rivals[dead] = nr
+      competitors[dead] = nr
       e.books[nr.id] = defaultRivalBook(nr.id, d, DISTRICT_IDS[(e.entrantSerial + 1) % DISTRICT_IDS.length], .7)
     }
-    recomputeMarketShare(ops.rivals)
+    recomputeMarketShare(competitors)
     const ds = DISTRICT_IDS.map(id => e.districts[id])
-    e.history.push({ day: d, phase: e.phase, avgDemand: +(ds.reduce((n, x) => n + x.demand, 0) / ds.length).toFixed(3), avgPower: +(ds.reduce((n, x) => n + x.purchasingPower, 0) / ds.length).toFixed(3), rivalsOpen: ops.rivals.filter(r => !r.closed).length })
+    e.history.push({ day: d, phase: e.phase, avgDemand: +(ds.reduce((n, x) => n + x.demand, 0) / ds.length).toFixed(3), avgPower: +(ds.reduce((n, x) => n + x.purchasingPower, 0) / ds.length).toFixed(3), rivalsOpen: competitors.filter(r => !r.closed).length })
     e.history = e.history.slice(-30)
   }
   e.lastDay = day

@@ -15,9 +15,53 @@ permissions:
   contents: read
 
 jobs:
+  multiplayer-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Start local Supabase services
+        run: npx --yes supabase@3.6.0 start --exclude studio,logflare,vector,storage-api,edge-runtime,mailpit,imgproxy,supavisor,postgres-meta
+
+      - name: Export only public Supabase test credentials
+        run: |
+          npx --yes supabase@3.6.0 status --output env | node -e '
+            let input = "";
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const values = Object.fromEntries(input.split(/\r?\n/).flatMap(line => {
+                const match = line.match(/^(API_URL|ANON_KEY)=(.*)$/);
+                return match ? [[match[1], match[2].replace(/^["\x27]|["\x27]$/g, "")]] : [];
+              }));
+              if (!values.API_URL || !values.ANON_KEY) throw new Error("Supabase status did not return API_URL and ANON_KEY.");
+              process.stdout.write(`VITE_SUPABASE_URL=${values.API_URL}\nVITE_SUPABASE_ANON_KEY=${values.ANON_KEY}\n`);
+            });
+          ' >> "$GITHUB_ENV"
+
+      - name: Test five independent multiplayer clients
+        run: npm run test:multiplayer:integration
+
+      - name: Stop local Supabase services
+        if: always()
+        run: npx --yes supabase@3.6.0 stop
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4

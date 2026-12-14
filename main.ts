@@ -6,6 +6,7 @@ import { MARKET_SAVE_KEY, MarketStore } from './market'
 import { Game } from './game'
 import { TouchControls } from './touch'
 import { Ui, type Page } from './ui'
+import { MultiplayerClient } from './multiplayer'
 
 async function boot(){
   document.documentElement.lang='id';document.title='Hacker Card Market Simulator · V4.0 Neon District'
@@ -16,7 +17,9 @@ async function boot(){
   const renderer=new Renderer(canvas,market.state.settings.quality)
   let ui:Ui|undefined
   const game=new Game(renderer,input,audio,market,{interact:(kind,id)=>{if(kind==='cashier')ui?.open('operations');else if(kind==='booth')ui?.open('operations');else if(kind==='computer')ui?.open('shop');else if(kind==='collection')ui?.open('collection');else if(kind==='deck')ui?.open('deck');else if(kind==='rack'&&id)ui?.open(`rack:${id}`);else if(kind==='battle')ui?.open('arena');else if(kind==='business')ui?.open('business');else if(kind==='arena'||kind==='city-arcade'){game.enterInterior('arena');ui?.open('arena')}else if(kind==='city-market'){game.enterInterior('auction');ui?.open('auction')}else if(kind==='city-guild'){game.enterInterior('club');ui?.open('club')}else if(kind==='city-hub')ui?.open('cybercore');else if(kind==='city-expedition'){game.enterInterior('expedition');ui?.open('expedition')}else if(kind==='city-vault'){game.enterInterior('vault');ui?.open('vault')}else if(kind==='city-bazaar'){game.enterInterior('bazaar');ui?.open('business')}else if(kind==='city-skyline'){game.enterInterior('championship');ui?.open('progression')}else if(kind==='city-underground'){game.enterInterior('arena');ui?.open('arena')}else if(kind==='city-pulse')ui?.open('events');else if(kind==='city-black-market'){game.enterInterior('black-market');ui?.open('black-market')}else if(kind==='city-lab'){game.enterInterior('research');ui?.open('research')}else if(kind==='city-hidden'){if(market.state.clubReputation>=60){game.enterInterior('black-site');ui?.open('black-site')}else ui?.toast('Hidden Signal Room terkunci. Butuh 60 Collector Reputation.')}else if(kind==='interior-terminal'&&id){const page:Record<string,Page>={club:'club',research:'research','black-market':'black-market',vault:'vault',auction:'auction',bazaar:'business',arena:'arena',championship:'progression',expedition:'expedition','black-site':'black-site'};ui?.open(page[id]??'home')}else if(kind==='championship-trophy'&&id){const trophy=market.state.championship.trophies.find(item=>item.id===id);ui?.toast(trophy?`${trophy.name} · ${trophy.description} · ${trophy.source}`:'Trophy record unavailable.')}else if(kind==='exit-interior'){game.exitInterior();ui?.toast('Kembali ke Neon District.')}else if(kind==='city-npc'&&id)ui?.openCityContact(id);else if(kind==='npc'&&id)game.talkToNpc(id)},notice:text=>ui?.toast(text),changed:()=>ui?.refresh(),duelEnded:won=>{ui?.recordCampaignResult(won);ui?.toast(game.duelTrack==='expedition'?(won?'Pertempuran ekspedisi berhasil.':'Pertempuran gagal; integrity berkurang.'):(won?`Duel dimenangkan · hadiah $${game.duelReward} dan EXP ditambahkan.`:'Duel selesai · evaluasi deck dan coba lagi.'));ui?.refresh()}})
-  ui=new Ui({game,market,input,audio,onStart:()=>{audio.unlock();game.start()},onSettings:()=>{}})
+  let multiplayer:MultiplayerClient|null=null,multiplayerConfigError=''
+  try{multiplayer=MultiplayerClient.fromEnvironment()}catch(error){multiplayerConfigError=error instanceof Error?error.message:String(error);console.error('Multiplayer configuration error:',error)}
+  ui=new Ui({game,market,input,audio,onStart:()=>{audio.unlock();game.start()},onSettings:()=>{},multiplayer,multiplayerConfigError})
   const saveSettings=()=>{game.applySettings()};void saveSettings
   window.addEventListener('keydown',e=>{if(e.code==='KeyM'&&game.mode==='playing')ui?.open('shop');if(e.code==='KeyV'&&game.mode==='playing'&&!ui?.isPanelOpen)game.toggleCameraMode()})
   canvas.addEventListener('click',()=>{if(game.mode==='playing'&&!ui?.isPanelOpen)input.lockPointer()})
@@ -43,7 +46,7 @@ async function boot(){
   document.addEventListener('visibilitychange',onVisibilityChange)
   loop.start();window.setTimeout(()=>{root.dataset.ready='true'},60)
   const debug={game,ui,input,market,audio};(window as unknown as {__game:unknown}).__game=debug
-  window.addEventListener('pagehide',()=>{market.commit(()=>{});loop.stop();document.removeEventListener('visibilitychange',onVisibilityChange);game.dispose();touchControls.dispose();renderer.dispose();input.dispose();audio.dispose()},{once:true})
+  window.addEventListener('pagehide',()=>{market.commit(()=>{});game.setMultiplayerCompetitors(null);loop.stop();document.removeEventListener('visibilitychange',onVisibilityChange);game.dispose();touchControls.dispose();renderer.dispose();input.dispose();audio.dispose()},{once:true})
   void MARKET_SAVE_KEY
 }
 boot().catch(err=>{console.error(err);const root=document.getElementById('ui');if(root)root.innerHTML=`<div class="fatal"><div><b>Game gagal dimuat</b><p>${String((err as Error)?.message??err).replace(/[<>&]/g,'')}</p><small>Segarkan halaman setelah memeriksa koneksi WebGL browser.</small></div></div>`})

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultOperationsState } from './operations'
-import { defaultEconomyState, sanitizeEconomyState, simulateEconomyDay, districtTrafficFactor, districtPurchasingPower, cardTrendMultiplier, recomputeMarketShare, seededRandom, RIVAL_SKUS, DISTRICT_IDS } from './economy'
+import { defaultEconomyState, sanitizeEconomyState, simulateEconomyDay, districtTrafficFactor, districtPurchasingPower, cardTrendMultiplier, recomputeMarketShare, seededRandom, RIVAL_SKUS, DISTRICT_IDS, setMultiplayerEconomyRivals } from './economy'
 import { defaultEmpireState, sanitizeEmpireState, runEmpireDay } from './empire'
 import { defaultMarketState, parseMarketSave, getCardMarketQuote } from './market'
 
@@ -57,6 +57,20 @@ describe('Checkpoint 46 — rival economy', () => {
     expect(ops.rivals.length).toBe(3)
     expect(ops.rivals.some(r => r.id.startsWith('rival-n'))).toBe(true)
     expect(econ.books[victim.id]).toBeUndefined()
+  })
+  it('simulates multiplayer competitors without advancing or replacing saved single-player rivals', () => {
+    const { ops, econ } = fresh()
+    const savedRivals = JSON.stringify(ops.rivals)
+    const friend = { ...ops.rivals[0], id: 'friend-business-1', name: 'Friend Business' }
+    setMultiplayerEconomyRivals([friend])
+    try {
+      simulateEconomyDay(econ, ops, 2, 100)
+      expect(econ.books['friend-business-1']).toBeDefined()
+      expect(JSON.stringify(ops.rivals)).toBe(savedRivals)
+      expect(econ.history.at(-1)?.rivalsOpen).toBe(1)
+    } finally {
+      setMultiplayerEconomyRivals(null)
+    }
   })
   it('makes undercutting the market hurt a rival footfall', () => {
     const a = run(10, 60), b = run(10, 160)

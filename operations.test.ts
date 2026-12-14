@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceBusinessDay, beginCheckout, checkoutTotal, closeBusinessDay, defaultOperationsState, sanitizeOperationsState, scanCheckoutItem, serviceBooth, settleCheckout, startBoothRental, tickOperations, placeSupplierOrder, claimSupplierDelivery, refreshMarketDemand, marketDemandMultiplier, dynamicRetailPrice, recordCustomerFeedback, customerTrafficMultiplier, hireShopEmployee, tickShopEmployees, setEmployeeShift } from './operations'
+import { advanceBusinessDay, beginCheckout, checkoutTotal, closeBusinessDay, defaultOperationsState, sanitizeOperationsState, scanCheckoutItem, serviceBooth, settleCheckout, startBoothRental, tickOperations, placeSupplierOrder, claimSupplierDelivery, refreshMarketDemand, marketDemandMultiplier, dynamicRetailPrice, recordCustomerFeedback, customerTrafficMultiplier, hireShopEmployee, tickShopEmployees, setEmployeeShift, competitorPurchasePenalty, setMultiplayerRivalOverride } from './operations'
 
 describe('V4.0 shop and cyber-cafe operations',()=>{
   it('sanitizes missing or malformed legacy operations safely',()=>{const s=sanitizeOperationsState({booths:[{id:'x',health:900}],checkout:{lines:[{sku:'x',quantity:999,unitPrice:-5}]}});expect(s.booths[0].health).toBe(100);expect(s.checkout.lines[0].quantity).toBe(99);expect(s.checkout.lines[0].unitPrice).toBe(0);expect(s.booths.length).toBe(1)})
@@ -21,6 +21,19 @@ describe('V4.0 shop and cyber-cafe operations',()=>{
   it('records customer reviews, complaints and reputation changes safely',()=>{const s=defaultOperationsState();const first=recordCustomerFeedback(s,'Nara',5);expect(first.rating).toBe(5);expect(s.reviews.positive).toBe(1);expect(s.reputation).toBe(2);recordCustomerFeedback(s,'Nara',1);expect(s.reviews.complaints).toBe(1);expect(s.loyalty.Nara.complaints).toBe(1);expect(s.reputation).toBe(0);expect(s.loyalty.Nara.ratingCount).toBe(2)})
   it('uses review quality and service quality to bound visitor traffic',()=>{const s=defaultOperationsState();const baseline=customerTrafficMultiplier(s);for(let i=0;i<20;i++)recordCustomerFeedback(s,`happy-${i}`,5);expect(customerTrafficMultiplier(s)).toBeGreaterThan(baseline);s.serviceQuality=0;expect(customerTrafficMultiplier(s)).toBeGreaterThanOrEqual(.75);s.reputation=999999;s.serviceQuality=100;expect(customerTrafficMultiplier(s)).toBeLessThanOrEqual(1.4)})
   it('migrates legacy saves without review data',()=>{const legacy={...defaultOperationsState()} as Record<string,unknown>;delete legacy.reviews;const loaded=sanitizeOperationsState(legacy);expect(loaded.reviews).toEqual({count:0,ratingTotal:0,positive:0,negative:0,complaints:0,lastRating:0})})
+  it('uses friend competitors without mutating saved AI rivals and restores offline AI behavior',()=>{
+    const s=defaultOperationsState();s.phase='open';const saved=JSON.stringify(s.rivals)
+    const friend={...s.rivals[0],id:'friend-1',name:'Friend Market',priceMarkup:150,reputation:80}
+    const localPenalty=competitorPurchasePenalty(s,110)
+    setMultiplayerRivalOverride([friend])
+    try{
+      expect(competitorPurchasePenalty(s,110)).not.toBe(localPenalty)
+      tickOperations(s,100)
+      expect(JSON.stringify(s.rivals)).toBe(saved)
+    }finally{setMultiplayerRivalOverride(null)}
+    tickOperations(s,100)
+    expect(JSON.stringify(s.rivals)).not.toBe(saved)
+  })
   it('scans POS lines and returns correct change and profit',()=>{const s=defaultOperationsState();beginCheckout(s,'test-customer');expect(scanCheckoutItem(s,'booster','Booster Pack',20,2)).toBe(true);expect(checkoutTotal(s)).toBe(40);const r=settleCheckout(s,50,'cash');expect(r.ok).toBe(true);expect(r.change).toBe(10);expect(r.profit).toBe(18);expect(s.checkout.active).toBe(false)})
   it('rejects insufficient payment without clearing the transaction',()=>{const s=defaultOperationsState();beginCheckout(s,'x');scanCheckoutItem(s,'sleeves','Sleeves',30);const r=settleCheckout(s,10);expect(r.ok).toBe(false);expect(s.checkout.active).toBe(true)})
   it('supports customer archetypes, timed sessions, maintenance and VIP gating',()=>{const s=defaultOperationsState();s.phase='open';expect(startBoothRental(s,'booth-1','vip').ok).toBe(false);s.reputation=40;s.booths[0].tier=3;expect(startBoothRental(s,'booth-1','vip').ok).toBe(true);tickOperations(s,65);expect(s.booths[0].renter).toBe(null);expect(serviceBooth(s,'booth-1','clean').ok).toBe(true);expect(serviceBooth(s,'booth-1','collect').ok).toBe(true)})

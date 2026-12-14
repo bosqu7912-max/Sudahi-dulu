@@ -18,8 +18,16 @@ export const DEFAULT_RIVALS:RivalStore[]=[
  {id:'rival-arcade',name:'Arcade Nexus',priceMarkup:96,reputation:54,promotionSeconds:0,promotionDiscount:0,marketShare:33,lastMove:'Menjaga harga kompetitif'},
  {id:'rival-void',name:'Void Collectibles',priceMarkup:138,reputation:82,promotionSeconds:0,promotionDiscount:0,marketShare:33,lastMove:'Mendorong produk premium'}
 ]
-export function tickCompetitorMarket(s:OperationsState,dt:number):void{
+let activeMultiplayerRivals:RivalStore[]|null=null
+export function setMultiplayerRivalOverride(rivals:RivalStore[]|null):void{
+ activeMultiplayerRivals=rivals?.map(rival=>({...rival}))??null
+}
+function activeRivals(s:OperationsState,rivalOverride?:RivalStore[]):RivalStore[]{
+ return rivalOverride??activeMultiplayerRivals??s.rivals
+}
+export function tickCompetitorMarket(s:OperationsState,dt:number,rivalOverride?:RivalStore[]):void{
  if(!Number.isFinite(dt)||dt<=0||s.phase!=='open')return
+ if(rivalOverride??activeMultiplayerRivals)return
  s.rivalUpdateTimer=Math.max(0,s.rivalUpdateTimer-dt)
  for(const rival of s.rivals){rival.promotionSeconds=Math.max(0,rival.promotionSeconds-dt);if(rival.promotionSeconds===0)rival.promotionDiscount=0}
  if(s.rivalUpdateTimer>0)return
@@ -34,12 +42,14 @@ export function tickCompetitorMarket(s:OperationsState,dt:number):void{
  }
  recomputeMarketShare(s.rivals)
 }
-export function competitorTrafficFactor(s:OperationsState):number{
- const pressure=s.rivals.filter(r=>!r.closed).reduce((n,r)=>n+(r.promotionSeconds>0?.035:0)+(r.reputation>75?.012:0),0)
+export function competitorTrafficFactor(s:OperationsState,rivalOverride?:RivalStore[]):number{
+ const rivals=activeRivals(s,rivalOverride)
+ const pressure=rivals.filter(r=>!r.closed).reduce((n,r)=>n+(r.promotionSeconds>0?.035:0)+(r.reputation>75?.012:0),0)
  return Math.max(.78,Math.min(1.08,1-pressure+(s.reputation>100?.025:0)))
 }
-export function competitorPurchasePenalty(s:OperationsState,price:number):number{
- const best=s.rivals.filter(r=>!r.closed).reduce((v,r)=>Math.min(v,r.priceMarkup*(r.promotionSeconds>0?1-r.promotionDiscount/100:1)),160)
+export function competitorPurchasePenalty(s:OperationsState,price:number,rivalOverride?:RivalStore[]):number{
+ const rivals=activeRivals(s,rivalOverride)
+ const best=rivals.filter(r=>!r.closed).reduce((v,r)=>Math.min(v,r.priceMarkup*(r.promotionSeconds>0?1-r.promotionDiscount/100:1)),160)
  const own=Math.max(60,Math.min(180,price))
  return own>best?Math.min(.22,(own-best)/300):0
 }
@@ -127,7 +137,7 @@ export function tickAutomaticRestock(s:OperationsState,warehouse:object,racks:Ar
  }
  s.restockTimer=30;return moved;
 }
-export function tickOperations(s:OperationsState,dt:number):void{if(!Number.isFinite(dt)||dt<=0)return;tickCompetitorMarket(s,dt);tickSupplierDeliveries(s,dt);tickShopEmployees(s,dt);const firewall=s.activeCards.some(id=>id==='firewall-shield'||id==='network-guardian'),coolingBuff=s.activeCards.includes('system-override'),hype=s.activeCards.includes('signal-boost');if(hype)s.queuePressure=Math.max(0,s.queuePressure-dt*.025);if(s.phase==='open'&&s.powerOn){s.minute=Math.min(1439,s.minute+dt*5);const pcLoad=s.booths.reduce((sum,b)=>sum+(PC_CLASSES[b.pcClass]??PC_CLASSES.standard).powerCost,0);s.electricityDebt+=dt/60*OPERATIONS_TUNING.electricityPerMinute*(1+Math.max(0,pcLoad-s.booths.length)*.12);if(s.serverOn)s.bandwidthDebt+=dt/60*OPERATIONS_TUNING.bandwidthPerMinute*(1+Math.max(0,pcLoad-s.booths.length)*.1)}for(const b of s.booths){if(b.rentalSeconds>0){b.rentalSeconds=Math.max(0,b.rentalSeconds-dt);b.temperature+=dt*(b.renter==='runner'?.28:.1)-b.cooling*OPERATIONS_TUNING.coolingPerLevel*.001*dt-(coolingBuff ? .035 : 0)*dt;if(b.temperature>OPERATIONS_TUNING.overheatAt){b.health=Math.max(0,b.health-dt*OPERATIONS_TUNING.overheatDamagePerSecond);b.troublemaker ||= b.renter==='runner'&&b.security<(firewall?20:35);if(firewall){b.security=Math.min(100,b.security+dt*.025);if(b.security>=55)b.troublemaker=false}else if(b.troublemaker)s.inspectionPressure=Math.min(100,s.inspectionPressure+dt*.01)}if(b.rentalSeconds===0){b.renter=null;b.cleanliness=Math.max(0,b.cleanliness-12);if(b.vipReward===0&&b.cleanliness>=55&&b.health>=50)b.vipReward=1}}else b.temperature=Math.max(28,b.temperature-dt*.05-b.cooling*.02)}}
+export function tickOperations(s:OperationsState,dt:number,rivalOverride?:RivalStore[]):void{if(!Number.isFinite(dt)||dt<=0)return;tickCompetitorMarket(s,dt,rivalOverride);tickSupplierDeliveries(s,dt);tickShopEmployees(s,dt);const firewall=s.activeCards.some(id=>id==='firewall-shield'||id==='network-guardian'),coolingBuff=s.activeCards.includes('system-override'),hype=s.activeCards.includes('signal-boost');if(hype)s.queuePressure=Math.max(0,s.queuePressure-dt*.025);if(s.phase==='open'&&s.powerOn){s.minute=Math.min(1439,s.minute+dt*5);const pcLoad=s.booths.reduce((sum,b)=>sum+(PC_CLASSES[b.pcClass]??PC_CLASSES.standard).powerCost,0);s.electricityDebt+=dt/60*OPERATIONS_TUNING.electricityPerMinute*(1+Math.max(0,pcLoad-s.booths.length)*.12);if(s.serverOn)s.bandwidthDebt+=dt/60*OPERATIONS_TUNING.bandwidthPerMinute*(1+Math.max(0,pcLoad-s.booths.length)*.1)}for(const b of s.booths){if(b.rentalSeconds>0){b.rentalSeconds=Math.max(0,b.rentalSeconds-dt);b.temperature+=dt*(b.renter==='runner'?.28:.1)-b.cooling*OPERATIONS_TUNING.coolingPerLevel*.001*dt-(coolingBuff ? .035 : 0)*dt;if(b.temperature>OPERATIONS_TUNING.overheatAt){b.health=Math.max(0,b.health-dt*OPERATIONS_TUNING.overheatDamagePerSecond);b.troublemaker ||= b.renter==='runner'&&b.security<(firewall?20:35);if(firewall){b.security=Math.min(100,b.security+dt*.025);if(b.security>=55)b.troublemaker=false}else if(b.troublemaker)s.inspectionPressure=Math.min(100,s.inspectionPressure+dt*.01)}if(b.rentalSeconds===0){b.renter=null;b.cleanliness=Math.max(0,b.cleanliness-12);if(b.vipReward===0&&b.cleanliness>=55&&b.health>=50)b.vipReward=1}}else b.temperature=Math.max(28,b.temperature-dt*.05-b.cooling*.02)}}
 export function serviceBooth(s:OperationsState,id:string,action:'repair'|'clean'|'collect'|'security'): {ok:boolean;message:string;amount?:number}{const b=s.booths.find(x=>x.id===id);if(!b)return{ok:false,message:'Bilik tidak ditemukan.'};if(action==='repair'){if(b.health>=100)return{ok:false,message:'PC sudah prima.'};b.health=Math.min(100,b.health+45);b.temperature=Math.max(30,b.temperature-12);return{ok:true,message:'PC diperbaiki dan suhu diturunkan.'}}if(action==='clean'){b.cleanliness=100;b.troublemaker=false;return{ok:true,message:'Bilik dibersihkan.'}}if(action==='security'){b.security=Math.min(100,b.security+35);b.troublemaker=false;return{ok:true,message:'Insiden jaringan ditangani.'}}if(b.vipReward>0){b.vipReward=0;s.reputation+=5;return{ok:true,amount:50,message:'Hadiah VIP diklaim · +$50 dan +5 reputasi.'}}const earned=b.earnings;b.earnings=0;return earned>0?{ok:true,amount:earned,message:`Pendapatan bilik $${earned} diklaim.`}:{ok:false,message:'Belum ada pendapatan untuk diklaim.'}}
 export function closeBusinessDay(s:OperationsState):{revenue:number;costs:number;net:number}{const revenue=Math.floor(s.dailyRevenue),cogs=Math.ceil(s.dailyCogs),electricity=Math.ceil(s.electricityDebt),bandwidth=Math.ceil(s.bandwidthDebt),upkeep=Math.ceil(OPERATIONS_TUNING.upkeepPerDay+s.upkeepDebt),wages=Math.ceil(s.employees.filter(e=>e.active).reduce((sum,e)=>sum+e.salary,0)+s.payrollDebt),costs=cogs+electricity+bandwidth+upkeep+wages,net=revenue-costs;s.lastReport={revenue,costs,net};s.reportHistory.push({day:s.day,revenue,cogs,electricity,bandwidth,upkeep,wages,net});s.reportHistory=s.reportHistory.slice(-14);s.dailyRevenue=0;s.dailyCogs=0;s.electricityDebt=0;s.bandwidthDebt=0;s.upkeepDebt=0;s.payrollDebt=0;for(const e of s.employees)if(e.active){e.fatigue=Math.max(0,e.fatigue-28);e.morale=Math.min(100,e.morale+8)}s.phase='night';s.powerOn=false;s.serverOn=false;return s.lastReport}
 export function advanceBusinessDay(s:OperationsState):void{s.day++;s.phase='morning';s.minute=480;s.powerOn=true;s.serverOn=true;s.queuePressure=0;refreshMarketDemand(s,Object.keys(s.marketDemand));const fresh=makeSupplierStock(s.day);for(const key of Object.keys(fresh))s.supplierStock[key]=Math.max(s.supplierStock[key]??0,fresh[key])}
@@ -162,6 +172,6 @@ export function recordCustomerFeedback(s:OperationsState,customerId:string,ratin
   if(key){const r=s.loyalty[key]??{visits:0,spent:0,lastVisitDay:s.day,points:0,ratingTotal:0,ratingCount:0,complaints:0};r.ratingTotal=(r.ratingTotal??0)+score;r.ratingCount=(r.ratingCount??0)+1;if(score<=2)r.complaints=(r.complaints??0)+1;s.loyalty[key]=r}
   s.reputation=Math.max(0,Math.min(999999,s.reputation+(score>=4?2:score<=2?-3:0)));return{rating:score,average:s.reviews.ratingTotal/Math.max(1,s.reviews.count),traffic:customerTrafficMultiplier(s)}
 }
-export function customerTrafficMultiplier(s:OperationsState):number{const avg=s.reviews.count?s.reviews.ratingTotal/s.reviews.count:3.5;const reputationFactor=Math.max(-.18,Math.min(.22,(s.reputation/100)*.22));const reviewFactor=(avg-3.5)*.08;const serviceFactor=(s.serviceQuality-70)/500;return Math.max(.75,Math.min(1.4,(1+reputationFactor+reviewFactor+serviceFactor)*competitorTrafficFactor(s)))}
+export function customerTrafficMultiplier(s:OperationsState,rivalOverride?:RivalStore[]):number{const avg=s.reviews.count?s.reviews.ratingTotal/s.reviews.count:3.5;const reputationFactor=Math.max(-.18,Math.min(.22,(s.reputation/100)*.22));const reviewFactor=(avg-3.5)*.08;const serviceFactor=(s.serviceQuality-70)/500;return Math.max(.75,Math.min(1.4,(1+reputationFactor+reviewFactor+serviceFactor)*competitorTrafficFactor(s,rivalOverride)))}
 export function customerSpendMultiplier(tier:CustomerTier):number{return tier==='vip'?1.35:tier==='loyal'?1.18:tier==='regular'?1.08:1}
 export function customerPatienceBonus(tier:CustomerTier):number{return tier==='vip'?18:tier==='loyal'?12:tier==='regular'?6:0}

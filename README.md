@@ -10,6 +10,30 @@ workflow at `.github/workflows/android-apk.yml`. Run `npm ci`, `npx tsc --noEmit
 the `com.hackmart.simulator` package ID, and uploads the APK artifact. Four historical platformer tests remain
 quarantined because their removed gameplay modules are not part of this simulator; see `CP68_LEGACY_TESTS.md`.
 
+## Optional multiplayer development
+
+The Supabase-backed multiplayer prototype has guest identities, cryptographically random room codes, server-
+validated four-player rooms, ready/start/leave/kick, host migration, heartbeat/reconnection, predefined realtime
+messages, and a separate server-owned business ledger. Start a room to provision separate multiplayer balances
+and inventories; PostgreSQL validates wholesale purchases, stock sales, markup changes, shared supply/demand,
+business projections, and transaction idempotency. Active friend projections feed the rival pressure/pricing
+hooks. These multiplayer values never replace or upload the existing offline save.
+
+Apply migrations in `supabase/migrations/` and enable Supabase anonymous sign-in. Set
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from `.env.example` for local builds. Never put a service-role
+key in the client. With no configuration, multiplayer is unavailable and offline single-player AI rivals remain
+enabled. The Android workflow builds without a configured backend; to package an online-configured APK, add the
+public URL and anon key as repository Actions secrets.
+
+This remains a **multiplayer prototype, not full parity with the offline simulator**. Its server economy is
+limited to five shared wholesale SKUs and per-player cash, inventory, markup, revenue, profit, units sold, and
+reputation. The existing offline save economy, racks/PCs/staff/facilities, card ownership and player-to-player
+card trades, auctions, business progression, league ranking, and profit integration are not synchronized into
+that ledger. Local Supabase integration testing uses five independent guest sessions through
+`npm run test:multiplayer:integration`; the Android Actions workflow includes a job to run this against local
+Supabase services. Do not treat a configured room as proof of full in-game economy synchronization until that
+integration job passes and two separate clients have been verified.
+
 V4.0 is the cumulative cyberpunk 3D single-player project built on the existing source. It combines the original shop and card simulator with the expanded city, NPC life, auction, trading, business, tournament, corporate, and Nexus Ascension systems. It retains the procedural Three.js shop, NPCs, furniture placement, card collection/evolution, business simulator, local AI duels, Campaign, Boss challenges, leagues, achievements, missions, and local progression.
 
 ## V3.1 Modern 3D changes
