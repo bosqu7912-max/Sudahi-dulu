@@ -1,0 +1,21 @@
+import { describe,it,expect } from 'vitest'
+import { advanceNpcBracket, createNpcRoster, defaultChampionshipState, sanitizeChampionshipState, startNpcBracket, qualifyChampionshipTier, championshipTierReady, recordRivalMeeting, awardWorldChampion } from './championship'
+import { defaultMarketState, parseMarketSave } from './market'
+import { CARDS } from './cards'
+import { simulateNpcDuel } from './duel'
+
+describe('Checkpoint 53 championship ecosystem',()=>{
+ it('creates twenty distinct NPC profiles with differentiated archetypes and valid strategy decks',()=>{const n=createNpcRoster();expect(n).toHaveLength(20);expect(n.every(x=>x.deck.length===12&&x.deck.every(id=>CARDS.some(c=>c.id===id)))).toBe(true);expect(new Set(n.map(x=>x.deck.join(','))).size).toBeGreaterThan(1);expect(new Set(n.map(x=>x.name)).size).toBe(20);expect(new Set(n.map(x=>x.style)).size).toBeGreaterThan(1);expect(n.at(-1)?.archetype).toBe('World Champion')})
+ it.each([4,8,16,32] as const)('runs a deterministic %i-player NPC bracket with final and bronze match',size=>{const s=defaultChampionshipState();expect(startNpcBracket(s,size,1234).ok).toBe(true);let guard=0;while(s.bracket?.status==='active'&&guard++<10)advanceNpcBracket(s,1235+guard);expect(s.bracket?.status).toBe('complete');expect(s.bracket?.champion).toBeTruthy();expect(s.bracket?.matches.some(m=>m.id.endsWith('-final')&&m.status==='complete')).toBe(true);expect(s.bracket?.matches.some(m=>m.id.endsWith('-bronze')&&m.status==='complete')).toBe(true);expect(s.bracketHistory).toHaveLength(1)})
+ it('simulates NPC battles through the shared duel rules deterministically',()=>{const a=createNpcRoster()[0],b=createNpcRoster()[1];const one=simulateNpcDuel(a.deck,b.deck,'Hard',456,'Aggro','Defense');const two=simulateNpcDuel(a.deck,b.deck,'Hard',456,'Aggro','Defense');expect(one).toEqual(two);expect(one.turns).toBeGreaterThan(0)})
+ it('does not mutate a completed bracket on a repeated match result',()=>{const s=defaultChampionshipState();startNpcBracket(s,4,77);advanceNpcBracket(s,78);const before=s.npcs.map(n=>n.wins+n.losses);advanceNpcBracket(s,79);expect(s.npcs.map(n=>n.wins+n.losses)).toEqual(before)})
+ it('migrates old market saves with default championship data',()=>{const old=defaultMarketState() as any;delete old.championship;const loaded=parseMarketSave(JSON.stringify(old));expect(loaded.championship.npcs).toHaveLength(20);expect(loaded.tournament).toBeTruthy()})
+ it('sanitizes malformed NPC and trophy data',()=>{const s=sanitizeChampionshipState({npcs:[{name:'A',wins:-3,deck:[1,'ok']}],trophies:[{id:'t1',name:'T'}]});expect(s.npcs).toHaveLength(20);expect(s.npcs[0].wins).toBe(0);expect(s.npcs[0].deck).toEqual(['ok']);expect(s.trophies).toHaveLength(1)})
+})
+
+describe('World Championship qualification and rival persistence',()=>{
+ it('enforces the ordered qualification ladder and awards each tier once',()=>{const s=defaultChampionshipState();const first=qualifyChampionshipTier(s,'District',0,0,0,100);expect(first.ok).toBe(true);expect(qualifyChampionshipTier(s,'Regional',20,20,9999,101).ok).toBe(false);expect(qualifyChampionshipTier(s,'City',3,1,1000,102).ok).toBe(true);expect(qualifyChampionshipTier(s,'City',99,99,9999,103).ok).toBe(false)})
+ it('uses byes for a 20-entrant field in a 32-slot bracket',()=>{const s=defaultChampionshipState();expect(startNpcBracket(s,32,888).ok).toBe(true);expect(s.bracket?.matches.filter(m=>m.b==='bye')).toHaveLength(12);let guard=0;while(s.bracket?.status==='active'&&guard++<10)advanceNpcBracket(s,889+guard);expect(s.bracket?.status).toBe('complete')})
+ it('requires world qualification and awards The Overlord once',()=>{const s=defaultChampionshipState();expect(awardWorldChampion(s,1)).toBe(false);s.qualifiedTiers=['District','City','Regional','National','World'];expect(awardWorldChampion(s,2)).toBe(true);expect(awardWorldChampion(s,3)).toBe(false)})
+ it('persists rivalry changes and rejects unqualified world tier',()=>{const s=defaultChampionshipState();expect(championshipTierReady(s,'World',99,99)).toBe(false);recordRivalMeeting(s,'npc-2',true,555);const loaded=sanitizeChampionshipState(JSON.parse(JSON.stringify(s)));expect(loaded.rivalMeetings['npc-2'].wins).toBe(1);expect(loaded.rivalId).toBe('npc-2')})
+})

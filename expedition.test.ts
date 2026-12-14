@@ -1,0 +1,11 @@
+import { describe,it,expect } from 'vitest'
+import { ExpeditionStore } from './expedition'
+class MemoryStorage{data=new Map<string,string>();getItem(k:string){return this.data.get(k)??null}setItem(k:string,v:string){this.data.set(k,v)}}
+describe('Nexus Expedition',()=>{
+ it('creates a five-sector local run and persists progress',()=>{const storage=new MemoryStorage(),e=new ExpeditionStore(storage);expect(e.start(100)).toBe(true);expect(e.state.nodes).toHaveLength(5);expect(e.currentNode).toBe('skirmish');expect(new ExpeditionStore(storage).state.status).toBe('active')})
+ it('rewards caches and repair stations, then completes the run',()=>{const e=new ExpeditionStore(new MemoryStorage());e.start(100);e.resolveBattle(true);expect(e.currentNode).toBe('repair');e.resolveRepair();e.resolveBattle(true);expect(e.currentNode).toBe('cache');e.resolveCache();e.resolveBattle(true);expect(e.state.status).toBe('completed');const reward=e.claim();expect(reward?.cash).toBeGreaterThan(0);expect(e.claim()).toBeNull()})
+ it('does not discard an unclaimed completed reward by starting a new run',()=>{const e=new ExpeditionStore(new MemoryStorage());e.start(100);e.resolveBattle(true);e.resolveRepair();e.resolveBattle(true);e.resolveCache();e.resolveBattle(true);expect(e.state.status).toBe('completed');expect(e.start(200)).toBe(false);expect(e.claim()).not.toBeNull()})
+ it('fails the run when the elite guardian is not defeated',()=>{const e=new ExpeditionStore(new MemoryStorage());e.start(100);e.resolveBattle(true);e.resolveRepair();e.resolveBattle(true);e.resolveCache();e.resolveBattle(false);expect(e.state.status).toBe('failed');expect(e.claim()).toBeNull()})
+ it('ends a run after integrity reaches zero',()=>{const e=new ExpeditionStore(new MemoryStorage());e.start(100);e.state.health=20;e.resolveBattle(false);expect(e.state.status).toBe('failed');expect(e.claim()).toBeNull()})
+})
+ it('exports and imports an active run for portable backup',()=>{const a=new ExpeditionStore(new MemoryStorage());a.start(101);const b=new ExpeditionStore(new MemoryStorage());expect(b.importState(a.exportState())).toBe(true);expect(b.state.nodes).toEqual(a.state.nodes);expect(b.state.status).toBe('active')})

@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const ops=fs.readFileSync(new URL('./operations.ts',import.meta.url),'utf8');
+const ui=fs.readFileSync(new URL('./ui.ts',import.meta.url),'utf8');
+const pkg=JSON.parse(fs.readFileSync(new URL('./package.json',import.meta.url),'utf8'));
+for(const token of ['EmployeeShift','shift:EmployeeShift','breakSeconds','fatigue','setEmployeeShift','tickShopEmployees'])assert.ok(ops.includes(token),`missing operations feature: ${token}`);
+for(const token of ['ops-shift','Ganti Shift','ISTIRAHAT','Fatigue'])assert.ok(ui.includes(token),`missing UI feature: ${token}`);
+assert.equal(pkg.scripts['qa:staff38'],'node employee-scheduling38-qa.mjs');
+assert.ok(ops.includes("e.shift==='opening'?minute<16*60:minute>=16*60"),'opening/closing schedule logic missing');
+assert.ok(ops.includes('e.breakSeconds=90'),'automatic rest break missing');
+console.log('Checkpoint 38 employee scheduling QA passed.');

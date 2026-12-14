@@ -1,0 +1,15 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+const game=fs.readFileSync(new URL('./game.ts',import.meta.url),'utf8')
+const ops=fs.readFileSync(new URL('./operations.ts',import.meta.url),'utf8')
+const ui=fs.readFileSync(new URL('./ui.ts',import.meta.url),'utf8')
+assert.match(game,/availablePcs=ops\.phase==='open'&&ops\.powerOn&&ops\.serverOn/,'PC AI must respect business hours, power and server')
+assert.match(game,/Math\.random\(\)<\.32/,'PC AI visitor demand probability must be configured')
+assert.match(game,/startBoothRental\(s\.operations,c\.pcBoothId,kind\)/,'AI visitors must use the real booth rental rules')
+assert.match(game,/s\.cash\+=rental\.fee/,'Successful PC rentals must credit cash')
+assert.match(game,/booth\.earnings\+=rental\.fee/,'PC rental income must be attributed to the individual PC')
+assert.match(game,/s\.operations\.dailyRevenue\+=rental\.fee/,'PC rental income must enter daily reporting')
+assert.match(game,/operations\.shelves\[product\]\?\.price/,'Pack customers must react to configured shelf prices')
+assert.match(ui,/PELANGGAN WARNET AKTIF/,'Operations UI must show customers travelling to PCs')
+assert.match(ops,/incomeMultiplier/,'PC class multipliers must remain active')
+console.log('Business expansion & customer AI QA passed.')

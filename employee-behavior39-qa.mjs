@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const ops=fs.readFileSync(new URL('./operations.ts',import.meta.url),'utf8');
+const game=fs.readFileSync(new URL('./game.ts',import.meta.url),'utf8');
+const ui=fs.readFileSync(new URL('./ui.ts',import.meta.url),'utf8');
+const pkg=JSON.parse(fs.readFileSync(new URL('./package.json',import.meta.url),'utf8'));
+for(const token of ['serviceQuality:number','employeeCustomerServiceMultiplier','serviceTarget','urgency','priority'])assert.ok(ops.includes(token),`missing employee AI behavior: ${token}`);
+assert.ok(game.includes('employeeCustomerServiceMultiplier(this.market.state.operations)'),'cashier service must affect customer patience');
+assert.ok(game.includes('(this.market.state.operations.serviceQuality-70)/250'),'service quality must affect customer satisfaction');
+for(const token of ['Kualitas layanan','memprioritaskan PC','bukan mengisi rak otomatis'])assert.ok(ui.includes(token),`missing staff behavior UI: ${token}`);
+assert.equal(pkg.scripts['qa:staff39'],'node employee-behavior39-qa.mjs');
+console.log('Checkpoint 39 employee behavior QA passed.');

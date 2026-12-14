@@ -1,0 +1,20 @@
+import fs from 'node:fs'
+const checks=[]
+const read=f=>fs.readFileSync(new URL(f,import.meta.url),'utf8')
+const add=(name,ok)=>checks.push({name,ok:!!ok})
+const endgame=read('./endgame.ts'),market=read('./market.ts'),ui=read('./ui.ts'),pkg=JSON.parse(read('./package.json'))
+add('five-stage endgame definition', (endgame.match(/id:'/g)||[]).length>=5 && endgame.includes("name:'THE OVERLORD'"))
+add('unlock requires world champion progression',endgame.includes('unlockedByProgress')&&ui.includes('s.championship.grandChampionDefeated'))
+add('run start rejects locked and parallel runs',endgame.includes('if(!state.unlocked)')&&endgame.includes('if(state.active)'))
+add('stage resolution is sequential',endgame.includes('state.stage++')&&endgame.includes('state.stage===5'))
+add('loss resets active run without erasing best stage',endgame.includes("state.lastResult='loss'")&&endgame.includes('state.bestStage'))
+add('save default and sanitizer integrated',market.includes('defaultEndgameState()')&&market.includes('sanitizeEndgameState(s.endgame'))
+add('legacy world champion saves unlock ascension',market.includes('s.championship?.grandChampionDefeated===true'))
+add('endgame page and home navigation',ui.includes("case'endgame':return this.endgameHtml()")&&ui.includes('data-page="endgame"'))
+add('existing battle engine reused',ui.includes("startDuel(stage.difficulty as Difficulty,npc,'boss')"))
+add('stage reward ledger and completion trophy',ui.includes('resolveEndgameStage(s.endgame,won)')&&ui.includes('nexus-ascendant'))
+add('quit without result preserves resumable stage',ui.includes('this.activeEndgameStage=null}this.d.game.closeDuel()'))
+add('test and QA scripts registered',pkg.scripts['test:checkpoint59']&&pkg.scripts['qa:endgame59'])
+for(const c of checks)console.log(`${c.ok?'PASS':'FAIL'} ${c.name}`)
+console.log(`\n${checks.filter(x=>x.ok).length}/${checks.length} checks passed`)
+if(checks.some(x=>!x.ok))process.exitCode=1
