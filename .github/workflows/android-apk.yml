@@ -34,21 +34,6 @@ jobs:
       - name: Start local Supabase services
         run: npx --yes supabase@3.6.0 start --exclude studio,logflare,vector,storage-api,edge-runtime,mailpit,imgproxy,supavisor,postgres-meta
 
-      - name: Wait for Supabase Realtime CDC
-        run: |
-          set -euo pipefail
-          for attempt in $(seq 1 60); do
-            active="$(docker exec supabase_db_hackmart psql -U postgres -d postgres -tAc \
-              "select exists (select 1 from pg_replication_slots where slot_name like 'supabase_realtime_replication_slot%' and slot_type = 'logical' and active);" 2>/dev/null || true)"
-            if [ "$active" = "t" ]; then
-              echo "Supabase Realtime logical replication is active."
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Supabase Realtime did not establish its logical replication slot within 60 seconds."
-          exit 1
-
       - name: Export only public Supabase test credentials
         run: |
           npx --yes supabase@3.6.0 status --output env | node -e '
@@ -65,6 +50,8 @@ jobs:
           ' >> "$GITHUB_ENV"
 
       - name: Test five independent multiplayer clients
+        env:
+          SUPABASE_TEST_DB_CONTAINER: supabase_db_hackmart
         run: npm run test:multiplayer:integration
 
       - name: Capture Supabase Realtime diagnostics

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
@@ -20,6 +21,20 @@ async function expectRpcError(db, name, args, fragment) {
   const { error } = await db.rpc(name, args)
   assert.ok(error, `${name} should reject this request`)
   assert.match(error.message, new RegExp(fragment))
+}
+
+async function waitForRealtimeReplication() {
+  const container = process.env.SUPABASE_TEST_DB_CONTAINER
+  if (!container) return
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const active = execFileSync('docker', [
+      'exec', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-tAc',
+      "select exists (select 1 from pg_replication_slots where slot_name like 'supabase_realtime_replication_slot%' and slot_type = 'logical' and active);",
+    ], { encoding: 'utf8' }).trim()
+    if (active === 't') return
+    await new Promise(resolve => setTimeout(resolve, 1_000))
+  }
+  throw new Error('Realtime subscription did not activate logical replication within 60 seconds')
 }
 
 const players = Array.from({ length: 5 }, () => client())
@@ -140,6 +155,7 @@ try {
     })
   })
   await channelReady
+  await waitForRealtimeReplication()
   await rpc(players[1], 'send_multiplayer_message', { p_room_id: created.room_id, p_message_key: 'good_game' })
   let realtimeTimer
   const realtimeMessage = await Promise.race([
