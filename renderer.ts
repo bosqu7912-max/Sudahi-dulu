@@ -1,0 +1,154 @@
+import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import type { Quality } from './save'
+
+type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
+export const QUALITY_PRESETS: Record<Quality, Preset> = {
+  low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
+  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
+}
+
+/** Pick a starting quality from device hints; the player can override it in Settings. */
+export function suggestQuality(): Quality {
+  const coarse = matchMedia('(pointer: coarse)').matches
+  const cores = navigator.hardwareConcurrency ?? 4
+  if (coarse || cores <= 4) return 'medium'
+  return 'high'
+}
+
+/**
+ * Owns the WebGL renderer, the optional post-processing chain and resize handling.
+ * Scenes call `render(scene, camera)`; they never touch the composer directly.
+ */
+export class Renderer {
+  readonly gl: THREE.WebGLRenderer
+  private composer?: EffectComposer
+  private bloom?: UnrealBloomPass
+  private pmrem?: THREE.PMREMGenerator
+  private environmentTarget?: THREE.WebGLRenderTarget
+  private preset: Preset
+  private scene?: THREE.Scene
+  private camera?: THREE.PerspectiveCamera
+  private contextLost = false
+  private resizeObserver?: ResizeObserver
+  private readonly onResize = () => this.resize()
+  private readonly onViewportResize = () => this.resize()
+  private readonly onContextLost = (event: Event) => { event.preventDefault(); this.contextLost = true }
+  private readonly onContextRestored = () => { this.contextLost = false; this.composer?.dispose(); this.composer = undefined; this.bloom = undefined; this.rebuildEnvironment(); this.resize() }
+
+  constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
+    this.preset = QUALITY_PRESETS[quality]
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance' })
+    this.gl.outputColorSpace = THREE.SRGBColorSpace
+    this.gl.toneMapping = THREE.ACESFilmicToneMapping
+    this.gl.toneMappingExposure = 1.08
+    this.gl.setClearColor('#080b1c', 1)
+    // A compact studio-style HDR environment gives metal, glass and fabric materials
+    // believable reflections without downloading large environment textures.
+    this.rebuildEnvironment()
+    this.gl.shadowMap.type = THREE.PCFSoftShadowMap
+    this.applyQuality(quality)
+    window.addEventListener('resize', this.onResize, { passive: true })
+    window.addEventListener('orientationchange', this.onViewportResize, { passive: true })
+    window.visualViewport?.addEventListener('resize', this.onViewportResize, { passive: true })
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(this.onResize)
+      this.resizeObserver.observe(this.canvas)
+    }
+    this.canvas.addEventListener('webglcontextlost', this.onContextLost, false)
+    this.canvas.addEventListener('webglcontextrestored', this.onContextRestored, false)
+  }
+
+  private rebuildEnvironment(): void {
+    this.environmentTarget?.dispose()
+    this.pmrem?.dispose()
+    this.pmrem = new THREE.PMREMGenerator(this.gl)
+    this.pmrem.compileEquirectangularShader()
+    this.environmentTarget = this.pmrem.fromScene(new RoomEnvironment(), 0.04)
+  }
+
+  get shadowMapSize(): number {
+    return this.preset.shadowMap
+  }
+
+  applyQuality(quality: Quality): void {
+    this.preset = QUALITY_PRESETS[quality]
+    this.gl.shadowMap.enabled = this.preset.shadows
+    this.bloom?.dispose()
+    this.composer?.dispose()
+    this.composer = undefined
+    this.bloom = undefined
+    this.resize()
+  }
+
+  private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
+    if (!this.preset.bloom) return undefined
+    if (this.composer && this.scene === scene && this.camera === camera) return this.composer
+    this.scene = scene
+    this.camera = camera
+    const size = this.gl.getSize(new THREE.Vector2())
+    this.composer = new EffectComposer(this.gl)
+    this.composer.addPass(new RenderPass(scene, camera))
+    this.bloom = new UnrealBloomPass(size, 0.45, 0.3, 1.6)
+    this.composer.addPass(this.bloom)
+    this.composer.addPass(new OutputPass())
+    this.composer.setSize(size.x, size.y)
+    return this.composer
+  }
+
+  resize(): void {
+    const w = this.canvas.clientWidth || window.innerWidth
+    const h = this.canvas.clientHeight || window.innerHeight
+    // Bound render-target memory on high-DPI phones and large desktop displays.
+    const pixelBudgetRatio = Math.sqrt(4_194_304 / Math.max(1, w * h))
+    const coarse = matchMedia('(pointer: coarse)').matches
+    const mobileCap = coarse ? 1.25 : this.preset.pixelRatio
+    const ratio = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio, mobileCap, Math.max(0.7, pixelBudgetRatio))
+    this.gl.setPixelRatio(ratio)
+    this.gl.setSize(w, h, false)
+    this.composer?.setSize(w, h)
+    if (this.camera) {
+      this.camera.aspect = w / h
+      this.camera.updateProjectionMatrix()
+    }
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    if (this.contextLost) return
+    if (this.environmentTarget) scene.environment = this.environmentTarget.texture
+    scene.environmentIntensity = 0.62
+    const w = this.canvas.clientWidth || window.innerWidth
+    const h = this.canvas.clientHeight || window.innerHeight
+    if (Math.abs(camera.aspect - w / h) > 1e-3) {
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    const composer = this.ensureComposer(scene, camera)
+    if (composer) composer.render()
+    else this.gl.render(scene, camera)
+  }
+
+  dispose(): void {
+    window.removeEventListener('resize', this.onResize)
+    window.removeEventListener('orientationchange', this.onViewportResize)
+    window.visualViewport?.removeEventListener('resize', this.onViewportResize)
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = undefined
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored)
+    this.bloom?.dispose()
+    this.composer?.dispose()
+    this.composer = undefined
+    this.bloom = undefined
+    this.environmentTarget?.dispose()
+    this.environmentTarget = undefined
+    this.pmrem?.dispose()
+    this.pmrem = undefined
+    this.gl.dispose()
+  }
+}

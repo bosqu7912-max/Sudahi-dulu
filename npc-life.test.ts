@@ -1,0 +1,11 @@
+import { describe,it,expect } from 'vitest'
+import { defaultCityNpcLife, sanitizeCityNpcLife, tickCityNpcLife, recordCityNpcInteraction, getCityNpcLife } from './npc-life'
+import { defaultMarketState, parseMarketSave } from './market'
+
+describe('Checkpoint 55 — persistent city NPC life',()=>{
+  it('seeds six named contacts with bounded default relationship data',()=>{const s=defaultCityNpcLife();expect(s.records).toHaveLength(6);expect(s.records.every(r=>r.affinity===0&&r.trust===0)).toBe(true)})
+  it('updates daily schedules deterministically without per-frame churn',()=>{const s=defaultCityNpcLife();expect(tickCityNpcLife(s,1,600)).toBe(true);const activity=getCityNpcLife(s,'district-resident-0')?.activity;expect(tickCityNpcLife(s,1,605)).toBe(false);expect(getCityNpcLife(s,'district-resident-0')?.activity).toBe(activity);expect(tickCityNpcLife(s,1,900)).toBe(true)})
+  it('records topic-specific affinity and trust and rejects duplicate same-day topics',()=>{const s=defaultCityNpcLife();const first=recordCityNpcInteraction(s,'district-resident-2','faction',4);expect(first.ok).toBe(true);expect(first.affinity).toBe(8);expect(first.trust).toBe(7);expect(recordCityNpcInteraction(s,'district-resident-2','faction',4).ok).toBe(false);expect(recordCityNpcInteraction(s,'district-resident-2','rumor',4).ok).toBe(true)})
+  it('sanitizes corrupt values and preserves existing relationship progress',()=>{const s=sanitizeCityNpcLife({records:[{id:'district-resident-0',affinity:999,trust:-4,meetings:12,activity:'hacking',mood:'angry'}]});const r=getCityNpcLife(s,'district-resident-0')!;expect(r.affinity).toBe(100);expect(r.trust).toBe(0);expect(r.meetings).toBe(12);expect(r.activity).toBe('commuting');expect(r.mood).toBe('focused')})
+  it('migrates legacy market saves and round-trips NPC relationships',()=>{const legacy=defaultMarketState() as any;delete legacy.npcLife;const migrated=parseMarketSave(JSON.stringify(legacy));expect(migrated.npcLife.records).toHaveLength(6);recordCityNpcInteraction(migrated.npcLife,'district-resident-1','network',2);const loaded=parseMarketSave(JSON.stringify(migrated));expect(getCityNpcLife(loaded.npcLife,'district-resident-1')?.trust).toBe(5)})
+})
