@@ -1,8 +1,8 @@
-# Quarantined legacy tests (Checkpoint 68)
+# Quarantined legacy tests (reviewed at Checkpoint 69)
 
 These four test files exercise the retired platformer game (floating islands, cores, drones, Rapier player, look/jump
-tutorial) that was replaced by the shop simulator. They were never in the previous Vitest include list. They are kept
-on disk and excluded from `vite.config.ts` (`test.exclude`), `tsconfig.json` (`exclude`) and `tools/run-all-offline.mjs`.
+tutorial) that was replaced by the shop simulator. They remain on disk and are explicitly excluded from
+`vite.config.ts` (`test.exclude`) and `tsconfig.json` (`exclude`).
 
 | File | Why it cannot pass today |
 |---|---|
@@ -11,5 +11,7 @@ on disk and excluded from `vite.config.ts` (`test.exclude`), `tsconfig.json` (`e
 | tuning.test.ts | imports legacy `Player`/`Physics`; only its pure `tuning` assertions are still relevant |
 | game-tutorial.test.ts | targets a `Game` look/jump tutorial (`tutorial`, `cam`, `cores`, `drones`) that `game.ts` no longer has |
 
-Owner decision needed: port (e.g. split the pure `tuning` assertions from tuning.test.ts) or retire. Unquarantine by
-removing the entries from the three places above.
+Checkpoint 69 keeps these files intact and quarantined. They target a retired platformer rather than the current
+offline card-shop game; re-enabling them would require restoring or porting removed platformer systems, not repairing
+the current simulator. No game systems were reintroduced to make these historical tests pass. The current native
+Vitest suite runs every non-quarantined project test.

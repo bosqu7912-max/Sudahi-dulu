@@ -11,7 +11,7 @@ const checks=[
  ['home and CYBERCORE expose Printworks',/Nexus Printworks/.test(ui)&&/printworks/.test(ui)],
  ['focused test command registered',typeof pkg.scripts?.['test:checkpoint63']==='string'],
  ['source QA command registered',pkg.scripts?.['qa:manufacturing']==='node manufacturing-qa.mjs'],
- ['manufacturing safety regression command registered',pkg.scripts?.['test:checkpoint64']==='sh tools/test.sh manufacturing-safety.test.ts && npm run test:checkpoint63'],
+ ['manufacturing safety regression command uses native Vitest',pkg.scripts?.['test:checkpoint64']==='vitest run manufacturing-safety.test.ts && npm run test:checkpoint63'],
  ['print run requires an owned master card',/s\.collection\[cardId\]\?\?0\)\s*<1/.test(fs.readFileSync('manufacturing.ts','utf8'))],
  ['restored machine counts are capped to purchase limits',/counts\[m\.type\]>=limit/.test(fs.readFileSync('manufacturing.ts','utf8'))],
 ]

@@ -2,6 +2,14 @@
 
 # Hacker Card Market Simulator V4.0 — Cyberpunk 3D Single-Player Edition
 
+## Checkpoint 69 — Reproducible Android build
+
+The project now includes a committed npm lockfile, a checked-in Capacitor Android wrapper, and a GitHub Actions
+workflow at `.github/workflows/android-apk.yml`. Run `npm ci`, `npx tsc --noEmit`, `npx vitest run`, and
+`npm run build` for local verification. The workflow additionally syncs Capacitor, builds a debug APK, verifies
+the `com.hackmart.simulator` package ID, and uploads the APK artifact. Four historical platformer tests remain
+quarantined because their removed gameplay modules are not part of this simulator; see `CP68_LEGACY_TESTS.md`.
+
 V4.0 is the cumulative cyberpunk 3D single-player project built on the existing source. It combines the original shop and card simulator with the expanded city, NPC life, auction, trading, business, tournament, corporate, and Nexus Ascension systems. It retains the procedural Three.js shop, NPCs, furniture placement, card collection/evolution, business simulator, local AI duels, Campaign, Boss challenges, leagues, achievements, missions, and local progression.
 
 ## V3.1 Modern 3D changes

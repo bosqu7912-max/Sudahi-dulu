@@ -1,0 +1,104 @@
+name: Android APK
+
+concurrency:
+  group: android-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Run native Vitest suite
+        run: npx vitest run
+
+      - name: Run Checkpoint regression chain
+        run: npm run test:checkpoint68
+
+      - name: Run project QA suite
+        run: npm run qa:stage1
+
+      - name: Build production web app
+        run: npm run build
+
+      - name: Smoke-test production web app
+        run: npm run smoke
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Enforce landscape orientation
+        run: npm run android:orientation
+
+      - name: Validate Android build inputs
+        run: npm run android:preflight
+
+      - name: Build debug APK
+        working-directory: android
+        run: chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK and application ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -tq "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$aapt"
+          "$aapt" dump badging "$apk" | grep -F "package: name='com.hackmart.simulator'"
+          printf 'APK bytes: '
+          stat -c '%s' "$apk"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hacker-Card-Market-Simulator-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload production web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hacker-Card-Market-Simulator-Web-Dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

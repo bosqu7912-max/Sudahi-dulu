@@ -791,7 +791,8 @@ export class StoreWorld {
       const wrist=box(root,'wrist data terminal',side<0?'#4bd9d0':'#a878ff',side*.36,.99,-.015,.105,.055,.13,{emissive:side<0?'#1b8d86':'#57329a',metalness:.55,roughness:.28});wrist.material.emissiveIntensity=.42
       const piping=box(root,'jacket neon piping',side<0?'#48dcd1':'#9d75ff',side*.205,1.08,-.176,.018,.27,.014,{emissive:side<0?'#1a8e83':'#56318c'});piping.material.emissiveIntensity=.28
     }
-    const comm=add(root,geo.sphere,mat('#79e9e4',.24,.48,'#2eaaa3'),-.17,1.57,.005,.045,.045,.045);comm.material.emissiveIntensity=.55
+    const commMaterial=mat('#79e9e4',.24,.48,'#2eaaa3');commMaterial.emissiveIntensity=.55
+    add(root,geo.sphere,commMaterial,-.17,1.57,.005,.045,.045,.045)
     const badge=box(root,'jacket badge','#e9b95e',-.145,1.03,-.2,.065,.09,.025,{emissive:'#f1b347',metalness:.35});badge.material.emissiveIntensity=.2
     // Identity-specific silhouette details: shoulder shells, collar lights and a compact back module.
     const shoulderTone=hash%2?'#253b50':'#3b2c55'

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Hacker Card Market Simulator</string>
+    <string name="title_activity_main">Hacker Card Market Simulator</string>
+    <string name="package_name">com.hackmart.simulator</string>
+    <string name="custom_url_scheme">com.hackmart.simulator</string>
+</resources>

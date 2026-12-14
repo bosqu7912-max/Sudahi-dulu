@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { defaultCorporateState, sanitizeCorporateState, takeLoan, repayLoan, processCorporateDay, invest, divest, claimTarget, creditLimit, quoteLoan, outstandingDebt, portfolioValue, CORPORATE_TARGETS } from '../corporate'
-import { defaultMarketState, parseMarketSave } from '../market'
-import { netWorthBreakdown, computeNetWorth, runEmpireDayFull } from '../empire-finance'
+import { defaultCorporateState, sanitizeCorporateState, takeLoan, repayLoan, processCorporateDay, invest, divest, claimTarget, creditLimit, quoteLoan, outstandingDebt, portfolioValue, CORPORATE_TARGETS } from './corporate'
+import { defaultMarketState, parseMarketSave } from './market'
+import { netWorthBreakdown, computeNetWorth, runEmpireDayFull } from './empire-finance'
 
 const mk = (cash = 1000) => ({ w: { cash }, c: defaultCorporateState() })
 const day = (w: { cash: number }, c: ReturnType<typeof defaultCorporateState>, d: number, phase: 'boom' | 'stable' | 'recession' = 'stable', nw = 5000) => processCorporateDay(w, c, { day: d, phase, netWorth: () => nw })

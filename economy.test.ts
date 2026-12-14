@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { defaultOperationsState } from '../operations'
-import { defaultEconomyState, sanitizeEconomyState, simulateEconomyDay, districtTrafficFactor, districtPurchasingPower, cardTrendMultiplier, recomputeMarketShare, seededRandom, RIVAL_SKUS, DISTRICT_IDS } from '../economy'
-import { defaultEmpireState, sanitizeEmpireState, runEmpireDay } from '../empire'
-import { defaultMarketState, parseMarketSave, getCardMarketQuote } from '../market'
+import { defaultOperationsState } from './operations'
+import { defaultEconomyState, sanitizeEconomyState, simulateEconomyDay, districtTrafficFactor, districtPurchasingPower, cardTrendMultiplier, recomputeMarketShare, seededRandom, RIVAL_SKUS, DISTRICT_IDS } from './economy'
+import { defaultEmpireState, sanitizeEmpireState, runEmpireDay } from './empire'
+import { defaultMarketState, parseMarketSave, getCardMarketQuote } from './market'
 
 const fresh = () => { const ops = defaultOperationsState(); return { ops, econ: defaultEconomyState(ops.rivals) } }
 const run = (days: number, markup = 100) => { const f = fresh(); for (let d = 2; d <= days + 1; d++) simulateEconomyDay(f.econ, f.ops, d, markup); return f }
