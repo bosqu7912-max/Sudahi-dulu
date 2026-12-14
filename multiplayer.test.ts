@@ -51,12 +51,24 @@ describe('multiplayer gameplay competitor mapping', () => {
     }
   })
 
-  it('does not replace AI rivals before the room starts and excludes the viewer business', () => {
+  it('does not replace AI rivals before the room starts', () => {
     const offlineRivals = defaultOperationsState().rivals
     expect(multiplayerCompetitors({
       status: 'lobby',
       viewer_user_id: 'host-user',
       businesses: [business({ user_id: 'host-user', rival_slot: 0 })],
     }, offlineRivals)).toBeNull()
+  })
+
+  it('does not expose the viewer business as a competitor', () => {
+    const offlineRivals = defaultOperationsState().rivals
+    const competitors = multiplayerCompetitors({
+      status: 'running',
+      viewer_user_id: 'host-user',
+      businesses: [business({ user_id: 'host-user', business_name: 'Host Market', rival_slot: 0 })],
+    }, offlineRivals)!
+
+    expect(competitors).toEqual(offlineRivals)
+    expect(competitors.some(rival => rival.id === 'friend-host-user')).toBe(false)
   })
 })
