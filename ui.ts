@@ -22,7 +22,7 @@ import { ENDGAME_STAGES, startEndgame, resolveEndgameStage } from './endgame'
 import { buyManufacturingFacility, buyPrintMachine, startPrintRun, advancePrintJobs, claimPrintRun, addBoosterRecipeCard, removeBoosterRecipeCard, manufactureCustomBooster, openCustomBooster, listCustomBooster, sellCustomBooster, type PrintMachineType } from './manufacturing'
 import { BRANCH_LOCATIONS, purchaseBranch, transferBranchStock, simulateBranchDay, settleBranchDay, openNextBranchDay, type BranchId } from './branches'
 import { DISTRICTS, investDistrict, districtInfluence, isDistrictUnlocked, districtDemandMultiplier, advanceDistrictPulse, type DistrictId } from './districts'
-import { MultiplayerClient, ROOM_CHAT, type MultiplayerRoom } from './multiplayer'
+import { MultiplayerClient, multiplayerCompetitors, ROOM_CHAT, type MultiplayerRoom } from './multiplayer'
 import { advanceBusinessDay, beginCheckout, closeBusinessDay, scanCheckoutItem, settleCheckout, serviceBooth, startBoothRental, tickOperations, checkoutTotal, setShelfPrice, dynamicRetailPrice, setBoothAddon, purchaseShadowSupply, quoteShadowSupply, resolveInspection, placeSupplierOrder, claimSupplierDelivery, SUPPLIERS, marketDemandMultiplier, refreshMarketDemand, customerTier, customerTrafficMultiplier, hireShopEmployee, hireEmployeeCandidate, rewardEmployee, refreshEmployeeCandidates, dismissShopEmployee, trainShopEmployee, setEmployeeShift, EMPLOYEE_ROLES } from './operations'
 
 export type Page='home'|'shop'|'cashier'|'collection'|'deck'|'duel'|'arena'|'missions'|'progression'|'business'|'settings'|'auction'|'cybercore'|'expedition'|'events'|'club'|'research'|'black-market'|'vault'|'skills'|'black-site'|'contact'|'trading'|'operations'|'branches'|'districts'|'tournament'|'endgame'|'manufacturing'|'multiplayer'|`rack:${string}`
@@ -281,20 +281,9 @@ export class Ui{
     this.multiplayerUnsubscribe=this.d.multiplayer?.watchRoom(room.id,next=>{this.multiplayerRoom=next;this.syncMultiplayerCompetitors(next);if(this.current==='multiplayer')this.render()},error=>{this.multiplayerNotice=`Koneksi room: ${error.message}`;if(this.current==='multiplayer')this.render()})??null
   }
   private syncMultiplayerCompetitors(room:MultiplayerRoom|null){
-    if(!room||room.status!=='running'){
-      this.d.game.setMultiplayerCompetitors(null)
-      return
-    }
-    const projections=new Map(room.businesses.filter(business=>business.user_id!==room.viewer_user_id)
-      .map(business=>[business.rival_slot,business]))
-    const rivals=this.d.market.state.operations.rivals
-    const replacement=Array.from({length:3},(_,index)=>{
-      const slot=index+1
-      const business=projections.get(slot)
-      if(!business)return rivals[index]??{id:`disabled-ai-${slot}`,name:`AI Rival ${slot}`,priceMarkup:100,reputation:0,promotionSeconds:0,promotionDiscount:0,marketShare:0,lastMove:'Tidak aktif',closed:true}
-      return {id:`friend-${business.user_id}`,name:business.business_name,priceMarkup:business.price_markup,reputation:business.reputation,promotionSeconds:0,promotionDiscount:0,marketShare:Number(business.market_share),lastMove:`Omzet $${business.total_revenue} · laba $${business.total_profit}`}
-    })
-    this.d.game.setMultiplayerCompetitors(replacement)
+    this.d.game.setMultiplayerCompetitors(room
+      ? multiplayerCompetitors(room, this.d.market.state.operations.rivals)
+      : null)
   }
   private async refreshMultiplayerRoom(){
     const roomId=this.multiplayerRoom?.id

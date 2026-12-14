@@ -52,6 +52,20 @@ jobs:
       - name: Test five independent multiplayer clients
         run: npm run test:multiplayer:integration
 
+      - name: Capture Supabase Realtime diagnostics
+        if: failure()
+        run: |
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+          for service in supabase_realtime_hackmart supabase_db_hackmart; do
+            echo "::group::${service} logs"
+            docker logs --tail 250 "$service" 2>&1 || true
+            echo "::endgroup::"
+          done
+          docker exec supabase_db_hackmart psql -U postgres -d postgres -c \
+            "select pubname, schemaname, tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename;" || true
+          docker exec supabase_db_hackmart psql -U postgres -d postgres -c \
+            "select slot_name, plugin, slot_type, active, restart_lsn from pg_replication_slots;" || true
+
       - name: Stop local Supabase services
         if: always()
         run: npx --yes supabase@3.6.0 stop

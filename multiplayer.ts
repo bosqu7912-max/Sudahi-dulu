@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { RivalStore } from './operations'
 
 export type MultiplayerMember = {
   user_id: string
@@ -69,6 +70,48 @@ export type MultiplayerRoom = {
   market: MultiplayerMarketItem[]
   own_business: MultiplayerPrivateBusiness | null
   code?: string
+}
+
+export function multiplayerCompetitors(
+  room: Pick<MultiplayerRoom, 'status' | 'viewer_user_id' | 'businesses'>,
+  offlineRivals: RivalStore[],
+): RivalStore[] | null {
+  if (room.status !== 'running') return null
+
+  const businessesBySlot = new Map(
+    room.businesses
+      .filter(business => business.user_id !== room.viewer_user_id)
+      .map(business => [business.rival_slot, business]),
+  )
+
+  return Array.from({ length: 3 }, (_, index) => {
+    const slot = index + 1
+    const business = businessesBySlot.get(slot)
+    if (!business) {
+      return offlineRivals[index] ?? {
+        id: `disabled-ai-${slot}`,
+        name: `AI Rival ${slot}`,
+        priceMarkup: 100,
+        reputation: 0,
+        promotionSeconds: 0,
+        promotionDiscount: 0,
+        marketShare: 0,
+        lastMove: 'Tidak aktif',
+        closed: true,
+      }
+    }
+
+    return {
+      id: `friend-${business.user_id}`,
+      name: business.business_name,
+      priceMarkup: business.price_markup,
+      reputation: business.reputation,
+      promotionSeconds: 0,
+      promotionDiscount: 0,
+      marketShare: Number(business.market_share),
+      lastMove: `Omzet $${business.total_revenue} · laba $${business.total_profit}`,
+    }
+  })
 }
 
 export const ROOM_CHAT: Record<string, string> = {
