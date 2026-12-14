@@ -3,4 +3,7 @@ dist/
 android/.gradle/
 android/local.properties
 android/app/build/
+.env
+.env.*
+!.env.example
 android/build/

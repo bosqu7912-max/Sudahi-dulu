@@ -303,4 +303,11 @@ button:active:not(:disabled){transform:translateY(1px) scale(.985);filter:bright
 .season-card{border:1px solid rgba(86,190,255,.32);background:linear-gradient(135deg,rgba(18,55,91,.38),rgba(62,34,101,.26));}
 .season-card .primary-btn{width:100%;margin-top:12px}
 .season-card .primary-btn:disabled{opacity:.42;filter:saturate(.35)}
+.mp-field{display:grid;gap:7px;margin:14px 0;color:#9eb4d8;font-size:12px;font-weight:700;letter-spacing:.04em}
+.mp-field input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #3c526f;border-radius:8px;background:#0a1220;color:#eef6ff;font:inherit;font-size:16px;letter-spacing:.04em}
+.mp-field input:focus{outline:2px solid #43dfff;outline-offset:2px}
+.mp-code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;margin:12px 0;padding:15px;border:1px solid #35d7f477;border-radius:10px;background:linear-gradient(135deg,#102b40,#171b38)}
+.mp-code .eyebrow{grid-column:1/-1}.mp-code b{font-size:clamp(22px,6vw,34px);letter-spacing:.22em;color:#7cecff}.mp-message{display:flex;gap:9px;padding:8px 10px;border-bottom:1px solid #2b3946;font-size:13px}.mp-message b{color:#7cecff;white-space:nowrap}.mp-message span{color:#d9e3f2}
+.mp-field input,.mp-code,.mp-message{box-sizing:border-box}
+@media(max-height:420px) and (orientation:landscape){.mp-field{margin:8px 0}.mp-field input{min-height:38px}.mp-code{padding:9px;margin:8px 0}}
 .tournament-grid .mission-card.done{border-color:rgba(78,225,183,.55);box-shadow:inset 0 0 18px rgba(78,225,183,.07)}

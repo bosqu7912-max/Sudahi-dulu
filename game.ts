@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { districtTrafficFactor, districtPurchasingPower } from './economy'
+import { districtTrafficFactor, districtPurchasingPower, setMultiplayerEconomyRivals } from './economy'
 import type { Audio } from './audio'
 import type { Input } from './input'
 import type { Renderer } from './renderer'
@@ -10,7 +10,7 @@ import { aiTakeTurn, createDuel, simulateNpcDuel, type Difficulty, type DuelStat
 import { StoreWorld, type CustomerVisual } from './world'
 import { NPC_ROSTER, buildNpcDeck } from './expansion'
 import { resolveTournamentMatch } from './tournament'
-import { tickOperations, tickAutomaticRestock, startBoothRental, customerTier, customerSpendMultiplier, customerPatienceBonus, recordCustomerVisit, recordCustomerFeedback, customerTrafficMultiplier, customerShoppingProfile, customerPurchaseScore, competitorPurchasePenalty, type BoothArchetype } from './operations'
+import { tickOperations, tickAutomaticRestock, startBoothRental, customerTier, customerSpendMultiplier, customerPatienceBonus, recordCustomerVisit, recordCustomerFeedback, customerTrafficMultiplier, customerShoppingProfile, customerPurchaseScore, competitorPurchasePenalty, setMultiplayerRivalOverride, type BoothArchetype, type RivalStore } from './operations'
 import { tickCityNpcLife } from './npc-life'
 
 export type GameMode='title'|'playing'|'paused'|'duel'
@@ -35,6 +35,7 @@ export class Game {
   toggleCameraMode(){if(this.mode!=='playing')return;this.cameraMode=this.cameraMode==='first'?'third':'first';this.syncCameraRig();this.hooks.notice(this.cameraMode==='third'?'Kamera orang ketiga aktif. Tekan V untuk kembali ke sudut pandang orang pertama.':'Kamera orang pertama aktif.');this.hooks.changed()}
   private syncCameraRig(){if(this.cameraMode==='first'){this.world.camera.position.set(this.playerPosition.x,1.62,this.playerPosition.z);this.world.camera.rotation.set(this.pitch,this.yaw,0,'YXZ');this.world.updatePlayerAvatar(this.playerPosition.x,this.playerPosition.z,this.yaw,false);return}const behindX=Math.sin(this.yaw),behindZ=Math.cos(this.yaw),origin=new THREE.Vector3(this.playerPosition.x,1.48,this.playerPosition.z),desired=new THREE.Vector3(this.playerPosition.x+behindX*4.15,2.72,this.playerPosition.z+behindZ*4.15);this.world.camera.position.copy(this.world.resolveCameraPosition(origin,desired));this.world.camera.lookAt(this.playerPosition.x-behindX*2.25,1.45+Math.sin(this.pitch)*1.6,this.playerPosition.z-behindZ*2.25);this.world.updatePlayerAvatar(this.playerPosition.x,this.playerPosition.z,this.yaw,true)}
   applySettings(){this.input.sensitivity=this.market.state.settings.sensitivity;this.audio.setVolumes(this.market.state.settings.music,this.market.state.settings.sfx,this.market.state.settings.muted);if(this.market.state.settings.quality)this.renderer.applyQuality(this.market.state.settings.quality)}
+  setMultiplayerCompetitors(rivals:RivalStore[]|null){setMultiplayerRivalOverride(rivals);setMultiplayerEconomyRivals(rivals)}
   start(){this.audio.unlock();this.audio.startMusic();this.mode='playing';this.uiLocked=false;this.input.endFrame();this.input.lockPointer();this.hooks.changed();if(!this.market.state.activity.achievements.includes('first-visit'))this.hooks.notice('Toko sudah buka. Beli rak di komputer, pesan stok, lalu isi rak.')}
   pause(){if(this.mode==='playing'){this.mode='paused';this.uiLocked=true;this.input.unlockPointer();this.hooks.changed()}}
   resume(){if(this.mode==='paused'){this.mode='playing';this.uiLocked=false;this.input.endFrame();this.input.lockPointer();this.hooks.changed()}}

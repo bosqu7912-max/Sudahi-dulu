@@ -15,9 +15,69 @@ permissions:
   contents: read
 
 jobs:
+  multiplayer-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Start local Supabase services
+        run: npx --yes supabase@3.6.0 start --exclude studio,logflare,vector,storage-api,edge-runtime,mailpit,imgproxy,supavisor,postgres-meta
+
+      - name: Export only public Supabase test credentials
+        run: |
+          npx --yes supabase@3.6.0 status --output env | node -e '
+            let input = "";
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const values = Object.fromEntries(input.split(/\r?\n/).flatMap(line => {
+                const match = line.match(/^(API_URL|ANON_KEY)=(.*)$/);
+                return match ? [[match[1], match[2].replace(/^["\x27]|["\x27]$/g, "")]] : [];
+              }));
+              if (!values.API_URL || !values.ANON_KEY) throw new Error("Supabase status did not return API_URL and ANON_KEY.");
+              process.stdout.write(`VITE_SUPABASE_URL=${values.API_URL}\nVITE_SUPABASE_ANON_KEY=${values.ANON_KEY}\n`);
+            });
+          ' >> "$GITHUB_ENV"
+
+      - name: Test five independent multiplayer clients
+        env:
+          SUPABASE_TEST_DB_CONTAINER: supabase_db_hackmart
+        run: npm run test:multiplayer:integration
+
+      - name: Capture Supabase Realtime diagnostics
+        if: failure()
+        run: |
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+          for service in supabase_realtime_hackmart supabase_db_hackmart; do
+            echo "::group::${service} logs"
+            docker logs --tail 250 "$service" 2>&1 || true
+            echo "::endgroup::"
+          done
+          docker exec supabase_db_hackmart psql -U postgres -d postgres -c \
+            "select pubname, schemaname, tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename;" || true
+          docker exec supabase_db_hackmart psql -U postgres -d postgres -c \
+            "select slot_name, plugin, slot_type, active, restart_lsn from pg_replication_slots;" || true
+
+      - name: Stop local Supabase services
+        if: always()
+        run: npx --yes supabase@3.6.0 stop
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
